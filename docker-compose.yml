@@ -1,0 +1,81 @@
+services:
+  web:
+    user: "1000:1000"
+    # Use the Dockerfile you modified for development
+    build: .
+    # Map container port 3000 to host port 3000
+    ports:
+      - "3000:3000"
+    # Mount the current directory (host) to /rails (container)
+    # This enables hot-reloading for code changes without rebuilding the image
+    volumes:
+      - .:/rails
+      # Use a named volume for the tmp directory to prevent permission issues
+      # and improve I/O performance.
+      - log_data:/rails/log
+      # and improve I/O performance.
+      - tmp_data:/rails/tmp
+      # Use a named volume for gems to persist them between container rebuilds.
+      - bundle_data:/usr/local/bundle
+    # Links to the other services in the network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    # Environment variables for the Rails app
+    environment:
+      RAILS_ENV: development
+      # Database connection configuration
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      # Redis connection configuration
+      REDIS_URL: ${REDIS_URL}
+      # Rails master key for credentials
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+
+    # Command to run after the container starts (from your Dockerfile)
+    command: ./bin/rails server -b 0.0.0.0 -p 3000
+
+  db:
+    image: postgres:15-alpine
+    # Use a named volume for persistent data
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Set required environment variables for the database
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # Optional: map the database port for local access/tools
+    # ports:
+    #   - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    # Use a named volume for persistent Redis data (optional, but good practice)
+    volumes:
+      - redis_data:/data
+    # Optional: map the Redis port for local access/tools
+    # ports:
+    #   - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 3
+
+# Define the named volumes
+volumes:
+  postgres_data:
+  redis_data:
+  bundle_data:
+  tmp_data:
+  log_data:
